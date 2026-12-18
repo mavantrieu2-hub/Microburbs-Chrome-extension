@@ -1,25 +1,25 @@
-// content.js - TỰ ĐỘNG LỌC ĐỊA CHỈ & HỖ TRỢ CHUYỂN TRANG ĐỘNG (SPA) + LẮNG NGHE POPUP
+// content.js - Detects the listing address, renders the Microburbs sidebar, handles SPA navigation and popup searches
 
 (function () {
   'use strict';
 
-  // Biến toàn cục lưu trạng thái để tránh gọi API trùng lặp
-  let currentGnafId = null;       // Lưu mã ID căn nhà từ API Microburbs
-  let lastProcessedUrl = "";     // Lưu URL vừa kiểm tra gần nhất
-  let lastFetchedAddress = "";   // Lưu địa chỉ vừa gọi API gần nhất
-  let nearbyCache = { gnafId: null, promise: null }; // Cache dữ liệu tiện ích (dùng chung cho 2 tab)
-  let gearingCache = { gnafId: null, promise: null }; // Cache negative gearing (API tính phí 20c/lần)
-  let compsCache = { gnafId: null, promise: null };   // Cache CMA comparables (API tính phí 60c/lần)
+  // Module state; also used to avoid duplicate API calls
+  let currentGnafId = null;       // GNAF ID of the current property
+  let lastProcessedUrl = "";     // Last URL handled
+  let lastFetchedAddress = "";   // Last address sent to the API
+  let nearbyCache = { gnafId: null, promise: null }; // Cache for nearby data (shared by the Overview map and the Details tab)
+  let gearingCache = { gnafId: null, promise: null }; // Cache for negative gearing (billed API: 20c per call)
+  let compsCache = { gnafId: null, promise: null };   // Cache for CMA comparables (billed API: 60c per call)
   let rentCache = { gnafId: null, promise: null };    // Cache rent-history-latest
   let riskCache = { gnafId: null, promise: null };    // Cache risks/all
-  let activeTab = 'summary';   // Tab đang mở: summary | nearby
+  let activeTab = 'summary';   // Current tab: summary | nearby | invest | comps | risks
 
   // =========================================================================
-  // BƯỚC 1: KIỂM TRA XEM CÓ ĐÚNG TRANG CHI TIẾT CĂN NHÀ KHÔNG (BỎ TRANG DANH SÁCH)
+  // 1. PROPERTY DETAIL PAGE CHECK (SKIPS SEARCH AND RESULTS PAGES)
   // =========================================================================
   function isPropertyDetailPage() {
-    const path = window.location.pathname; // Lấy đường dẫn URL (Ví dụ: /sold-listings/...)
-    const fullUrl = window.location.href;  // Lấy toàn bộ URL kể cả parameters
+    const path = window.location.pathname; // URL path
+    const fullUrl = window.location.href;  // Full URL including query parameters
 
     if (
       path === '/' || path === '' ||
@@ -27,8 +27,8 @@
       path.includes('/buy/in-') ||
       path.includes('/rent/in-') ||
       path.includes('/sold/in-') ||
-      path.includes('-listings') ||   // Lọc Domain list
-      fullUrl.includes('list-')       // Lọc Realestate list
+      path.includes('-listings') ||   // Domain results pages
+      fullUrl.includes('list-')       // realestate.com.au results pages
     ) {
       return false;
     }
@@ -45,7 +45,7 @@
   }
 
   // =========================================================================
-  // BƯỚC 2: TRÍCH XUẤT ĐỊA CHỈ SẠCH DÙNG REGEX (GỌT RỬA TỰ ĐỘNG)
+  // 2. ADDRESS EXTRACTION (REGEX CLEAN-UP)
   // =========================================================================
   function slugify(str) {
     return str.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -73,7 +73,7 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-      // Domain: địa chỉ phải khớp với slug trong URL, nếu không là nội dung cũ chưa kịp cập nhật
+      // Domain: the address must match the URL slug, otherwise the page content is stale
       if (location.hostname.includes('domain.com.au')) {
         if (!location.pathname.toLowerCase().includes(slugify(address))) continue;
       }
@@ -85,7 +85,7 @@
   }
 
   // =========================================================================
-  // BƯỚC 3: TẠO VÀ CHÈN KHUNG SIDEBAR VÀO TẬP TIN HTML DOM
+  // 3. SIDEBAR CONTAINER
   // =========================================================================
   function createSidebarContainer() {
     let sidebar = document.getElementById('microburbs-sidebar-root');
@@ -137,9 +137,9 @@
   }
 
   // =========================================================================
-  // BƯỚC 4: RENDER DỮ LIỆU ĐỊNH GIÁ & BASICS VÀO TAB TỔNG QUAN
+  // 4. SHARED HELPERS AND TAB MANAGEMENT
   // =========================================================================
-  // ---------- Tiện ích dùng chung ----------
+  // ---------- Shared helpers ----------
   const esc = (str) => String(str ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -175,7 +175,7 @@
   const catIcon = (c) => TRANSPORT_META[c]?.icon || amenityIcon(c);
   const catName = (c) => TRANSPORT_META[c]?.name || AMENITY_NAMES[String(c).toLowerCase()] || prettyCat(c);
 
-  // Mỗi dòng: nhãn bên trái | giá trị đậm + ghi chú nhỏ bên phải
+  // One row: label on the left | bold value and small note on the right
   const factRow = (label, value, note = '') => `
     <div class="mb-fact">
       <div class="mb-fact-label">${label}</div>
@@ -193,7 +193,7 @@
 
   const emptyLine = (text) => `<div class="mb-fact-empty">${text}</div>`;
 
-  // ---------- Quản lý tab ----------
+  // ---------- Tab management ----------
   function setActiveTab(tabName) {
     activeTab = tabName;
     ['summary', 'nearby', 'invest', 'comps', 'risks'].forEach(t => {
@@ -202,7 +202,7 @@
     });
   }
 
-  // Tải dữ liệu tiện ích 1 lần cho mỗi căn nhà; dùng chung cho Overview (bản đồ) và Details
+  // Loads nearby data once per property; shared by the Overview map and the Details tab
   function loadNearby(gnafId) {
     if (nearbyCache.gnafId === gnafId && nearbyCache.promise) return nearbyCache.promise;
 
@@ -217,7 +217,7 @@
     });
 
     nearbyCache = { gnafId, promise };
-    // Lỗi thì bỏ cache để lần sau thử lại
+    // Drop failed results from the cache so the next request retries
     promise.then(r => {
       if (r && r.error && nearbyCache.promise === promise) nearbyCache = { gnafId: null, promise: null };
     });
@@ -242,7 +242,7 @@
       body.innerHTML = `<div class="mb-spinner">💰 Loading investment figures…</div>`;
       const gearingId = currentGnafId;
       Promise.all([loadGearing(gearingId), loadRent(gearingId)]).then(([response, rentRes]) => {
-        if (gearingId !== currentGnafId || activeTab !== 'invest') return; // đã đổi nhà / đổi tab
+        if (gearingId !== currentGnafId || activeTab !== 'invest') return; // property or tab changed meanwhile
         renderInvestmentData(response, rentRes);
       });
       return;
@@ -251,9 +251,9 @@
     if (tabName === 'comps') {
       body.innerHTML = `<div class="mb-spinner">🏘️ Loading comparable sales…</div>`;
       const compsId = currentGnafId;
-      // Dữ liệu tiện ích đã được tải cho bản đồ -> dùng lại để tính khoảng cách tới từng căn
+      // Nearby data is already loaded for the map; reuse it to compute the distance to each sale
       Promise.all([loadComps(compsId), loadNearby(compsId)]).then(([res, nearby]) => {
-        if (compsId !== currentGnafId || activeTab !== 'comps') return; // đã đổi nhà / đổi tab
+        if (compsId !== currentGnafId || activeTab !== 'comps') return; // property or tab changed meanwhile
         renderCompsData(res, nearby);
       });
       return;
@@ -263,7 +263,7 @@
       body.innerHTML = `<div class="mb-spinner">🛡️ Loading risk overlays…</div>`;
       const riskId = currentGnafId;
       loadRisks(riskId).then((response) => {
-        if (riskId !== currentGnafId || activeTab !== 'risks') return; // đã đổi nhà / đổi tab
+        if (riskId !== currentGnafId || activeTab !== 'risks') return; // property or tab changed meanwhile
         renderRisksData(response);
       });
       return;
@@ -272,13 +272,13 @@
     body.innerHTML = `<div class="mb-spinner">🏫 Loading transport, amenities and schools…</div>`;
     const requestedId = currentGnafId;
     loadNearby(requestedId).then((response) => {
-      if (requestedId !== currentGnafId || activeTab !== 'nearby') return; // đã đổi nhà / đổi tab
+      if (requestedId !== currentGnafId || activeTab !== 'nearby') return; // property or tab changed meanwhile
       renderDetailsData(response);
     });
   }
 
   // =========================================================================
-  // TAB OVERVIEW: bản đồ + giá ước tính + thông tin cơ bản
+  // OVERVIEW TAB: map, estimated value and property basics
   // =========================================================================
   function renderSummaryData(data) {
     const body = document.getElementById('mb-content-body');
@@ -299,7 +299,7 @@
 
     const rows = [];
 
-    // Hàng giá ước tính nổi bật
+    // Highlighted estimated-value row
     rows.push(`
       <div class="mb-fact mb-fact-hero">
         <div class="mb-fact-label mb-fact-label-caps">Estimated value</div>
@@ -316,10 +316,7 @@
     if (data.confidenceScore) {
       rows.push(factRow('Confidence', `${esc(data.confidenceScore)}%`, 'Model confidence in the estimate'));
     }
-    const badValues = ['nan', 'none', 'null', 'undefined', ''];
-    if (data.dwellingType && !badValues.includes(String(data.dwellingType).trim().toLowerCase())) {
-      rows.push(factRow('Dwelling type', esc(data.dwellingType)));
-    }
+    if (data.dwellingType) rows.push(factRow('Dwelling type', esc(data.dwellingType)));
     if (data.landAreaSqm) rows.push(factRow('Land area', `${esc(data.landAreaSqm)} m²`));
 
     const parking = data.parkingCount;
@@ -345,7 +342,7 @@
       </div>
     `;
 
-    // Bản đồ tải song song; vẽ vào thẻ khi dữ liệu về (nếu người dùng vẫn ở tab Overview)
+    // The map loads in parallel; draw it when the data arrives (if the user is still on Overview)
     const requestedId = data.gnafId;
     loadNearby(requestedId).then((nearby) => {
       if (requestedId !== currentGnafId || activeTab !== 'summary') return;
@@ -353,9 +350,9 @@
     });
   }
 
-  // ---------- Thẻ bản đồ ----------
+  // ---------- Map card ----------
   const MIN_RADIUS_M = 100;
-  const MAX_RADIUS_M = 2000;   // không vượt NEARBY_RADIUS_M trong background.js
+  const MAX_RADIUS_M = 2000;   // must not exceed NEARBY_RADIUS_M in background.js
   const RADIUS_STEP_M = 100;
   let MAP_RADIUS_M = 400;
 
@@ -396,7 +393,7 @@
     mountMap(data);
   }
 
-  // Cập nhật số bán kính, trạng thái nút và các pill thống kê dưới bản đồ
+  // Updates the radius label, the button states and the stat pills under the map
   function refreshMapMeta(data) {
     const label = document.getElementById('mb-radius-val');
     const pills = document.getElementById('mb-map-pills');
@@ -417,7 +414,7 @@
     }
   }
 
-  // Khoảng cách chim bay (mét) giữa 2 toạ độ
+  // Straight-line distance in metres between two coordinates
   function getStraightDistanceMeters(lat1, lng1, lat2, lng2) {
     const R = 6371000;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -428,7 +425,7 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  // Tất cả điểm nằm trong bán kính (theo chim bay từ lat/lng), gần nhất trước
+  // All points within the radius (straight-line from the centre), nearest first
   function getPointsInRadius(data) {
     if (!data.center) return [];
     const dist = (lat, lng) => getStraightDistanceMeters(data.center.lat, data.center.lng, lat, lng);
@@ -455,7 +452,7 @@
     return out.sort((a, b) => a.distance_m - b.distance_m);
   }
 
-  // Đóng gói dữ liệu vẽ bản đồ: giới hạn số icon mỗi loại, tăng dần theo bán kính
+  // Builds the map payload: caps the icons per category, with the cap growing with the radius
   function buildMapPayload(data) {
     if (!data.center) return null;
 
@@ -470,18 +467,18 @@
     return { center: data.center, radius: MAP_RADIUS_M, points };
   }
 
-  // Gửi dữ liệu vào iframe; gửi lại được nhiều lần khi đổi bán kính
+  // Sends map data to the iframe; can be called again when the radius changes
   function mountMap(data) {
     const frame = document.getElementById('mb-map-frame');
     if (!frame) return;
 
     const send = () => {
-      const payload = buildMapPayload(data); // luôn lấy bán kính mới nhất
+      const payload = buildMapPayload(data); // always uses the latest radius
       if (payload) frame.contentWindow.postMessage({ type: 'MB_MAP_DATA', payload }, '*');
     };
 
-    if (frame.dataset.ready === '1') return send();      // iframe đã sẵn sàng
-    if (frame.dataset.listening === '1') return;          // đang chờ READY, sẽ gửi bản mới nhất
+    if (frame.dataset.ready === '1') return send();      // iframe is ready
+    if (frame.dataset.listening === '1') return;          // already waiting for READY; the latest payload is sent then
 
     frame.dataset.listening = '1';
     const onMessage = (e) => {
@@ -495,7 +492,7 @@
   }
 
   // =========================================================================
-  // TAB DETAILS: giao thông, tiện ích, trường học
+  // DETAILS TAB: transport, amenities, schools
   // =========================================================================
   function renderTransportSection(t) {
     if (!t) return emptyLine('No transport data.');
@@ -611,7 +608,7 @@
     return promise;
   }
 
-  // Schema rent-history-latest chưa rõ -> dò các tên trường phổ biến, không có thì hiện các trường đơn giản
+  // The rent-history-latest schema is not documented: try common field names, otherwise show the simple fields
   const RENT_KEYS = ['rent_pw', 'weekly_rent', 'rent_per_week', 'rent_weekly', 'rent', 'price', 'amount'];
   const RENT_DATE_KEYS = ['date', 'date_listed', 'listing_date', 'observed_date', 'rent_date', 'date_observed', 'last_seen_date', 'last_seen'];
 
@@ -662,7 +659,7 @@
     ];
     if (g.level) summaryRows.push(factRow('Calculated at', esc(String(g.level).replace(/_/g, ' ')), 'Level of detail used for this result'));
 
-    // Tiền thuê ghi nhận gần nhất + tỷ suất trên giá ước tính
+    // Latest recorded rent and the yield on the estimated value
     const rent = parseRent(rentRes);
     const avmV = window.cachedSummaryData?.avmEstimate;
     if (rent && rent.weekly) {
@@ -697,7 +694,7 @@
   }
 
   // =========================================================================
-  // TAB COMPARABLES: CMA comp set (các căn tương tự đã bán gần đây)
+  // COMPARABLES TAB: CMA comp set (similar recent sales)
   // =========================================================================
   function loadComps(gnafId) {
     if (compsCache.gnafId === gnafId && compsCache.promise) return compsCache.promise;
@@ -721,15 +718,15 @@
 
   const titleCase = (t) => String(t ?? '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 
-  // Các trường đã hiển thị riêng; phần còn lại của bản ghi CMA nằm trong mục "More fields" (thu gọn)
+  // Fields shown separately; the rest of the CMA record goes under the collapsed "More fields" section
   const COMP_KNOWN_KEYS = new Set([
     'street', 'sal', 'price', 'date_sold', 'bedrooms', 'bathrooms',
     'garage_spaces', 'property_type', 'latitude', 'longitude'
   ]);
 
-  let compsMsgHandler = null; // listener nhận tin nhắn từ iframe bản đồ (chỉ giữ 1 cái)
+  let compsMsgHandler = null; // message listener for the map iframe (only one is kept)
 
-  // $1.25M / $850k — gọn để làm nhãn trên bản đồ
+  // $1.25M / $850k: compact price label for the map
   const shortMoney = (v) => {
     if (!(typeof v === 'number' && isFinite(v) && v > 0)) return 'N/A';
     return v >= 1e6 ? `$${(v / 1e6).toFixed(2).replace(/\.?0+$/, '')}M` : `$${Math.round(v / 1000)}k`;
@@ -770,7 +767,7 @@
     const money = (v) => (typeof v === 'number' && isFinite(v) && v > 0)
       ? `$${Math.round(v).toLocaleString('en-AU')}` : 'Not available';
 
-    // id = vị trí trong danh sách gốc, dùng để nối marker <-> dòng danh sách <-> thẻ chi tiết
+    // id = index in the original list; links marker <-> list row <-> detail card
     const sales = list.map((c, i) => {
       const lat = c.latitude != null ? Number(c.latitude) : NaN;
       const lng = c.longitude != null ? Number(c.longitude) : NaN;
@@ -787,14 +784,14 @@
       };
     });
     const byId = new Map(sales.map(x => [x.id, x]));
-    sales.sort((a, b) => (isNaN(b.ts) ? -Infinity : b.ts) - (isNaN(a.ts) ? -Infinity : a.ts)); // mới nhất trước
+    sales.sort((a, b) => (isNaN(b.ts) ? -Infinity : b.ts) - (isNaN(a.ts) ? -Infinity : a.ts)); // newest first
 
     const prices = sales.map(x => x.price).filter(p => isFinite(p) && p > 0).sort((a, b) => a - b);
     const n = prices.length;
     const median = n ? (n % 2 ? prices[(n - 1) / 2] : (prices[n / 2 - 1] + prices[n / 2]) / 2) : null;
     const latest = sales.find(x => !isNaN(x.ts));
 
-    // ----- Tổng hợp: chỉ 4 dòng -----
+    // ----- Summary (up to 4 rows) -----
     const summaryRows = [
       factRow('Sales found', String(sales.length), n ? `${money(prices[0])} – ${money(prices[n - 1])}` : ''),
       factRow('Median price', money(median), 'Middle sale price of the set')
@@ -805,7 +802,7 @@
     }
     if (latest) summaryRows.push(factRow('Latest sale', esc(fmtShortDate(latest.date)), esc(titleCase(latest.street))));
 
-    // ----- So sánh bố cục với căn đang xem -----
+    // ----- Layout difference vs the property being viewed -----
     const layoutVs = (x) => {
       const diffs = [];
       let compared = 0;
@@ -820,7 +817,7 @@
       return diffs.length ? diffs.join(', ') : 'Same';
     };
 
-    // ----- Thẻ chi tiết gọn (cột trái, dưới bản đồ) -----
+    // ----- Compact detail card (left column, under the map) -----
     const chipsOf = (x) => [
       x.beds != null ? `🛏️ ${x.beds}` : null,
       x.baths != null ? `🚿 ${x.baths}` : null,
@@ -838,7 +835,7 @@
         layout ? stat('Vs this home', esc(layout)) : ''
       ].join('');
 
-      // Các trường còn lại (schema có thể đổi) — thu gọn, bỏ các trường id
+      // Remaining fields (the schema may change), collapsed; id fields are skipped
       const extras = Object.entries(x.raw)
         .filter(([k, v]) => !COMP_KNOWN_KEYS.has(k) && !/(^|_)p?id$/i.test(k)
           && v != null && v !== '' && typeof v !== 'object')
@@ -862,7 +859,7 @@
 
     const detailHint = `<div class="mb-sel mb-sel-empty">👆 Click a price tag on the map, or a sale in the list, for details.</div>`;
 
-    // ----- Danh sách gọn (cột phải, có thanh cuộn) -----
+    // ----- Compact sales list (right column, scrollable) -----
     const saleRow = (x) => {
       const note = [
         x.date ? esc(fmtShortDate(x.date)) : null,
@@ -875,7 +872,7 @@
     };
     const salesHtml = `<div class="mb-comps-scroll">${sales.map(saleRow).join('')}</div>`;
 
-    // ----- Bản đồ: chỉ có nhà này + các căn CMA (không có tiện ích) -----
+    // ----- Map: this property and the CMA sales only (no amenities) -----
     const points = sales.filter(x => x.onMap).map(x => ({
       id: x.id, lat: x.lat, lng: x.lng,
       label: shortMoney(x.price),
@@ -902,7 +899,7 @@
       </div>
       <div class="mb-footer-pill">Comparable sales are a guide only. They are not a formal valuation.</div>`;
 
-    // ----- Tương tác -----
+    // ----- Interaction -----
     const frame = document.getElementById('mb-comps-frame');
 
     const selectComp = (id, fromMap = false) => {
@@ -953,7 +950,7 @@
   }
 
   // =========================================================================
-  // TAB RISKS: lớp rủi ro / quy hoạch quanh căn nhà (risks/all)
+  // RISKS TAB: hazard and planning overlays around the property (risks/all)
   // =========================================================================
   function loadRisks(gnafId) {
     if (riskCache.gnafId === gnafId && riskCache.promise) return riskCache.promise;
@@ -975,7 +972,7 @@
     return promise;
   }
 
-  // weight: high = ảnh hưởng bảo hiểm/an toàn, med = đáng lưu ý, info = chỉ để biết
+  // weight: high = affects insurance or safety, med = worth noting, info = informational only
   const RISK_META = {
     bushfire:          { icon: '🔥', label: 'Bushfire',          group: 'hazard', weight: 'high', hint: 'May affect insurance cost and building requirements.' },
     flood:             { icon: '🌊', label: 'Flood',             group: 'hazard', weight: 'high', hint: 'Check flood insurance cover and ask the council for flood information.' },
@@ -989,10 +986,10 @@
     public_housing:    { icon: '🏘️', label: 'Public housing',    group: 'area',   weight: 'info', hint: '' }
   };
   const fmtRadius = (m) => (m % 1000 === 0 ? `${m / 1000} km` : fmtDist(m));  // 1000 -> "1 km"
-  const RISK_NEAR_M = 250;                       // gần hơn mức này (không nằm trên nhà) vẫn được đánh dấu "near"
+  const RISK_NEAR_M = 250;                       // closer than this (but not on the property) is still flagged "near"
   const RISK_ORDER = { alert: 0, warn: 1, near: 2, info: 3, ok: 4 };
 
-  // alert = trên nhà & nghiêm trọng | warn = trên nhà & đáng lưu ý | near = sát nhà | info = chỉ để biết | ok = không đáng ngại
+  // alert = on property and severe | warn = on property and notable | near = very close | info = informational | ok = no concern
   function riskStatus(meta, e) {
     if (e.on_property) return meta.weight === 'high' ? 'alert' : meta.weight === 'med' ? 'warn' : 'info';
     const d = Number(e.nearest_distance_m);
@@ -1000,7 +997,7 @@
     return 'ok';
   }
 
-  // Mỗi nhóm có thể có nhiều dòng: ưu tiên dòng "on property", không thì dòng gần nhất
+  // A layer can have several entries: prefer the "on property" one, otherwise the nearest
   function pickRiskEntry(arr) {
     return arr.find(x => x.on_property) ||
       [...arr].sort((a, b) => (a.nearest_distance_m ?? 1e9) - (b.nearest_distance_m ?? 1e9))[0];
@@ -1035,7 +1032,7 @@
     const clear = byStatus('ok');
     const names = (list) => list.map(i => esc(i.meta.label)).join(', ');
 
-    // ----- Banner tổng hợp -----
+    // ----- Summary banner -----
     const level = byStatus('alert').length ? 'high' : (onProp.length || near.length) ? 'mid' : 'low';
     const title = {
       high: '⚠️ Check these before buying',
@@ -1058,7 +1055,7 @@
         </div>
       </div>`;
 
-    // ----- Dòng "thang khoảng cách": thanh dài = nguồn rủi ro càng xa -----
+    // ----- Distance ladder rows: a longer bar means the hazard is further away -----
     const ladderRow = (i) => {
       const e = i.e;
       const radius = Number(e.search_radius_m) || 1000;
@@ -1085,7 +1082,7 @@
     const area = sortItems(items.filter(i => i.meta.group === 'area' && i.key !== 'public_housing'));
     const caption = '<div class="mb-risk-caption">Bar length = distance to the nearest mapped area.</div>';
 
-    // ----- Public housing: tỷ lệ % chứ không phải khoảng cách -----
+    // ----- Public housing: shown as a share (%), not a distance -----
     const phItem = items.find(i => i.key === 'public_housing');
     let phRow = '';
     if (phItem) {
@@ -1101,7 +1098,7 @@
       }
     }
 
-    // ----- Gợi ý cần kiểm tra (chỉ với lớp nằm trên nhà) -----
+    // ----- Things worth checking (only for layers on the property) -----
     const todo = onProp.filter(i => i.meta.hint).map(i => `
       <div class="mb-risk-todo"><span>${i.meta.icon}</span><div><strong>${esc(i.meta.label)}.</strong> ${esc(i.meta.hint)}</div></div>`).join('');
 
@@ -1120,7 +1117,7 @@
   }
 
   // =========================================================================
-  // BƯỚC 6: ĐIỀU HƯỚNG SPA (XỬ LÝ CHUYỂN TRANG ĐỘNG)
+  // 5. PAGE HANDLING AND SPA NAVIGATION
   // =========================================================================
   function handlePageExecution(retry = 0) {
     const urlAtStart = window.location.href;
@@ -1133,7 +1130,7 @@
 
     const address = extractAddress();
 
-    // Chưa có địa chỉ hợp lệ -> thử lại mỗi 500ms, tối đa ~6 giây
+    // No valid address yet: retry every 500 ms for up to ~6 seconds
     if (!address) {
       if (retry < 12) {
         setTimeout(() => {
@@ -1170,8 +1167,9 @@
     chrome.runtime.sendMessage(
       { action: "FETCH_PROPERTY_SUMMARY", address: address },
       (response) => {
-        // Người dùng đã chuyển sang trang khác trong lúc chờ API -> bỏ kết quả cũ
+        // The user navigated away while waiting for the API: discard the stale result
         if (window.location.href !== urlAtStart) return;
+        response = response || { step: 'NO_RESPONSE', error: true, message: chrome.runtime.lastError?.message || 'No response from the background service' };
         window.cachedSummaryData = response;
         renderSummaryData(response);
       }
@@ -1186,17 +1184,17 @@
   }, 800);
 
   // =========================================================================
-  // 🌟 BƯỚC 7: LẮNG NGHE LỆNH TRA CỨU THỦ CÔNG TỪ POPUP
+  // 6. MANUAL SEARCH FROM THE POPUP
   // =========================================================================
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "POPUP_MANUAL_SEARCH") {
       const query = request.query;
 
-      // 1. Tự tạo & Hiển thị Sidebar trên trang
+      // Create and show the sidebar
       const sidebar = createSidebarContainer();
       sidebar.style.display = 'block';
 
-      // 2. Hiển thị Spinner
+      // Show the loading spinner
       document.getElementById('mb-content-body').innerHTML = `
         <div class="mb-spinner">🌐 Looking up:<br/><strong>"${esc(query)}"</strong>…</div>
       `;
@@ -1211,13 +1209,14 @@
 
       riskCache = { gnafId: null, promise: null };
 
-      // 3. Phân loại: Nếu là GNAF ID thì gọi trực tiếp, nếu là địa chỉ thì qua Geocode
-      const isGnafId = /^G[A-Z0-9]+$/i.test(query) || query.length > 12;
+      // A GNAF ID is looked up directly; anything else goes through geocoding
+      const isGnafId = /^GA[A-Z]{1,4}_?\d+$/i.test(query.trim()); // e.g. GANSW710347863, GAWA_146662014
 
       if (isGnafId) {
         chrome.runtime.sendMessage(
-          { action: "FETCH_PROPERTY_BY_GNAF", gnafId: query },
+          { action: "FETCH_PROPERTY_BY_GNAF", gnafId: query.trim() },
           (response) => {
+            response = response || { step: 'NO_RESPONSE', error: true, message: chrome.runtime.lastError?.message || 'No response from the background service' };
             window.cachedSummaryData = response;
             renderSummaryData(response);
           }
@@ -1226,6 +1225,7 @@
         chrome.runtime.sendMessage(
           { action: "FETCH_PROPERTY_SUMMARY", address: query },
           (response) => {
+            response = response || { step: 'NO_RESPONSE', error: true, message: chrome.runtime.lastError?.message || 'No response from the background service' };
             window.cachedSummaryData = response;
             renderSummaryData(response);
           }

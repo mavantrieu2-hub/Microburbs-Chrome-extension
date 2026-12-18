@@ -13,7 +13,7 @@
   const routeCache = new Map();
   const info = document.getElementById('info');
 
-  // Chế độ "comps": các căn đã bán (CMA)
+  // "comps" mode: sold properties (CMA)
   let compMarkers = new Map();   // id -> { marker, point }
   let activeCompId = null;
 
@@ -31,7 +31,7 @@
     });
   }
 
-  // Nhãn giá cho căn đã bán
+  // Price label marker for a sold property
   function priceIcon(label) {
     return L.divIcon({
       className: '',
@@ -59,7 +59,7 @@
         };
       }
     } catch (e) {
-      console.warn('Routing lỗi:', e);
+      console.warn('Routing failed:', e);
     }
     routeCache.set(key, result);
     return result;
@@ -79,7 +79,7 @@
       const mins = Math.max(1, Math.round(route.distance / WALK_M_PER_MIN));
       info.innerHTML = `${iconFor(p.category)} <strong>${esc(p.name)}</strong> — ${Math.round(route.distance)} m walk (~${mins} min)`;
     } else {
-      // Không lấy được đường: vẽ đường thẳng nét đứt
+      // No route available: draw a dashed straight line
       routeLayer = L.polyline([[center.lat, center.lng], [p.lat, p.lng]],
         { color: '#dc2626', weight: 3, dashArray: '6 6' }).addTo(map);
       info.innerHTML = `${iconFor(p.category)} <strong>${esc(p.name)}</strong> — about ${Math.round(p.distance_m)} m away (straight line, walking route unavailable)`;
@@ -89,12 +89,12 @@
   let bounds = null;
   let ro = null;
 
-  // Khởi tạo map + tile, dùng chung cho cả 2 chế độ
+  // Creates the map and its tile layer; shared by both modes
   function resetMap() {
     if (map) { map.remove(); map = null; }
     if (ro) { ro.disconnect(); ro = null; }
-    routeLayer = null;   // reset lộ trình cũ
-    activeEl = null;     // reset icon đang chọn
+    routeLayer = null;   // clear the previous route
+    activeEl = null;     // clear the selected icon
     compMarkers = new Map();
     activeCompId = null;
     bounds = null;
@@ -103,7 +103,7 @@
     addTiles(0);
   }
 
-  // Nguồn ảnh nền: thử lần lượt, tự chuyển sang nguồn kế tiếp nếu nguồn hiện tại không tải được
+  // Tile sources, tried in order; falls back to the next one if the current one fails to load
   const TILE_SOURCES = [
     {
       url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -132,9 +132,9 @@
     layer.on('tileload', () => { loaded++; });
     layer.on('tileerror', () => {
       failed++;
-      // Chưa tải được ô nào mà đã lỗi liên tiếp -> đổi nguồn
+      // No tile loaded yet and repeated errors: switch source
       if (switched || loaded > 0 || failed < 3) return;
-      if (thisMap !== map || index + 1 >= TILE_SOURCES.length) return; // bản đồ đã bị vẽ lại / hết nguồn
+      if (thisMap !== map || index + 1 >= TILE_SOURCES.length) return; // map was re-created / no sources left
       switched = true;
       console.warn('Tile source failed, switching to:', TILE_SOURCES[index + 1].url);
       thisMap.removeLayer(layer);
@@ -146,12 +146,12 @@
     ro = new ResizeObserver(() => {
       if (!map) return;
       map.invalidateSize();
-      if (!routeLayer && bounds) map.fitBounds(bounds); // đừng reset nếu đang xem lộ trình
+      if (!routeLayer && bounds) map.fitBounds(bounds); // keep the view while a route is shown
     });
     ro.observe(document.getElementById('map'));
   }
 
-  // ---------- Chế độ tiện ích (như cũ) ----------
+  // ---------- Amenities mode ----------
   function renderAmenities(payload) {
     const { center, radius, points } = payload;
     resetMap();
@@ -176,7 +176,7 @@
     watchResize();
   }
 
-  // ---------- Chế độ comps: căn đã bán (CMA) ----------
+  // ---------- Comps mode: sold properties (CMA) ----------
   function selectComp(id) {
     const entry = compMarkers.get(id);
     if (!entry) return;
@@ -229,7 +229,7 @@
     } else if (all.length === 1) {
       map.setView(all[0], 16);
     } else {
-      map.setView([-33.8688, 151.2093], 12); // Sydney, chỉ để bản đồ không trống
+      map.setView([-33.8688, 151.2093], 12); // Sydney: default view so the map is not blank
     }
 
     info.textContent = points.length
@@ -247,7 +247,7 @@
   window.addEventListener('message', (e) => {
     if (!e.data) return;
     if (e.data.type === 'MB_MAP_DATA') render(e.data.payload);
-    // Cha yêu cầu chọn 1 căn (khi bấm vào danh sách bên ngoài)
+    // The parent asks to select a sale (when a row in the outer list is clicked)
     if (e.data.type === 'MB_MAP_SELECT' && map) selectComp(e.data.id);
   });
 

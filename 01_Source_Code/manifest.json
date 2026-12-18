@@ -11,7 +11,7 @@
     "host_permissions": [
         "https://*.domain.com.au/*",
         "https://*.realestate.com.au/*",
-        "https://api.microburbs.com.au/*",
+        "https://api-ht.microburbs.com.au/*",
         "https://routing.openstreetmap.de/*",
         "https://*.tile.openstreetmap.org/*"
     ],

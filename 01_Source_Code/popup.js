@@ -1,4 +1,4 @@
-// popup.js - GỬI TÍN HIỆU CHUẨN XÁC SANG CONTENT.JS
+// popup.js - Sends the manual search query to content.js
 
 document.addEventListener('DOMContentLoaded', () => {
   const searchBtn = document.getElementById('search-btn');
@@ -16,15 +16,15 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (!tabs || tabs.length === 0) return;
 
-      // Gửi tin nhắn và ĐỜI CALLBACK XÁC NHẬN xong mới đóng cửa sổ Popup
+      // Send the message and close the popup only after the callback confirms delivery
       chrome.tabs.sendMessage(
         tabs[0].id,
         { action: "POPUP_MANUAL_SEARCH", query: query },
         (response) => {
           if (chrome.runtime.lastError) {
-            console.warn("⚠️ Chưa thể kết nối với content.js:", chrome.runtime.lastError.message);
+            console.warn("⚠️ Could not reach content.js:", chrome.runtime.lastError.message);
           }
-          window.close(); // Đóng popup an toàn
+          window.close(); // close the popup
         }
       );
     });

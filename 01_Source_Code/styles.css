@@ -1,4 +1,4 @@
-/* styles.css - Giao diện Sidebar Microburbs */
+/* styles.css - Microburbs sidebar styles */
 
 #microburbs-sidebar-root {
   position: fixed;
@@ -121,7 +121,7 @@
   color: #334155;
 }
 
-/* Trường học */
+/* Schools */
 .mb-school-card {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
@@ -183,10 +183,10 @@
 }
 
 /* =========================================================
-   TAB TIỆN ÍCH — phong cách "Real facts" của Microburbs
+   FACT PANELS - Microburbs "Real facts" style
    ========================================================= */
 
-/* Thẻ bản đồ (thay cho ảnh minh hoạ căn nhà) */
+/* Map card */
 .mb-map-card {
   background: #eef4fb;
   border: 1px solid #d5e2f0;
@@ -202,7 +202,7 @@
   color: #5b6f85;
 }
 
-/* Thanh điều chỉnh bán kính */
+/* Radius control bar */
 .mb-map-toolbar {
   display: flex;
   align-items: center;
@@ -250,7 +250,7 @@
   color: #123b64;
 }
 
-/* Các "pill" thống kê dưới bản đồ */
+/* Stat pills under the map */
 .mb-pills {
   display: flex;
   flex-wrap: wrap;
@@ -273,7 +273,7 @@
   font-weight: 600;
 }
 
-/* Khối dữ kiện: nhãn trái – giá trị phải */
+/* Fact block: label on the left, value on the right */
 .mb-facts {
   margin-bottom: 14px;
 }
@@ -330,7 +330,7 @@
   padding: 10px 0;
 }
 
-/* "Xem thêm" trường học */
+/* "Show more" disclosure (schools, extra fields) */
 .mb-more summary {
   cursor: pointer;
   font-size: 12px;
@@ -339,7 +339,7 @@
   padding: 8px 0;
 }
 
-/* Thanh xác nhận cuối panel */
+/* Footer note at the bottom of the panel */
 .mb-footer-pill {
   background: #e3eefa;
   border: 1px solid #c4d6ea;
@@ -352,7 +352,7 @@
   line-height: 1.4;
 }
 
-/* ---- Tab Tổng quan: hàng "OUR VALUE" nổi bật ---- */
+/* ---- Overview tab: highlighted estimated-value row ---- */
 .mb-fact-hero .mb-fact-value { font-size: 24px; line-height: 1.15; }
 .mb-fact-label-caps {
   font-size: 10px;
@@ -367,7 +367,7 @@
 .mb-pills-flat { padding: 4px 0 8px; }
 .mb-gnaf { font-size: 10px; color: #6b7f94; text-align: center; margin: 4px 0 8px; }
 
-/* ---- Thẻ bản đồ trong tab Overview ---- */
+/* ---- Map card in the Overview tab ---- */
 .mb-map-loading {
   display: flex;
   align-items: center;
@@ -379,7 +379,7 @@
 
 
 /* =========================================================
-   BỐ CỤC NGANG (panel rộng, 2 cột như ảnh mẫu)
+   WIDE LAYOUT (wide panel, two columns)
    ========================================================= */
 .mb-header-btns { display: flex; gap: 4px; }
 .mb-header-btns button {
@@ -395,7 +395,7 @@
 }
 .mb-header-btns button:hover { background: rgba(255, 255, 255, .15); }
 
-/* Thu gọn: chỉ còn thanh tiêu đề */
+/* Collapsed: header bar only */
 #microburbs-sidebar-root.mb-collapsed { width: 260px; }
 #microburbs-sidebar-root.mb-collapsed .mb-tabs,
 #microburbs-sidebar-root.mb-collapsed .mb-body { display: none; }
@@ -409,7 +409,7 @@
 }
 .mb-overview-left .mb-map-card { margin-bottom: 8px; }
 
-/* Cột phải: thẻ dữ kiện có viền như khung Microburbs trong ảnh */
+/* Right column: bordered fact card */
 .mb-overview-right {
   background: #ffffff;
   border: 1px solid #c4d6ea;
@@ -424,7 +424,7 @@
   align-items: start;
 }
 
-/* Màn hình hẹp: quay về 1 cột */
+/* Narrow screens: single column */
 @media (max-width: 820px) {
   .mb-overview,
   .mb-details-grid { grid-template-columns: 1fr; }
@@ -447,7 +447,7 @@
   line-height: 1.4;
 }
 
-/* ---- Tab Comparables: bố cục gọn ---- */
+/* ---- Comparables tab: compact layout ---- */
 .mb-comp-row {
   cursor: pointer;
   border-radius: 6px;
@@ -464,7 +464,7 @@
 #mb-comps-list.mb-compact { margin-bottom: 0; }
 #mb-comps-list .mb-facts { margin-bottom: 0; }
 
-/* Thẻ chi tiết 1 căn (dưới bản đồ) */
+/* Detail card for one sale (under the map) */
 .mb-sel {
   background: #ffffff;
   border: 1px solid #c4d6ea;
