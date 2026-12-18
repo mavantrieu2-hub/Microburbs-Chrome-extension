@@ -1,26 +1,108 @@
-// background.js - GỌI API THẬT 100% (GỌN GÀNG: SUMMARY + SCHOOLS)
+// background.js - Service worker: all Microburbs API calls (summary, nearby, investment, comparables, risks)
 const API_BASE = "https://api-ht.microburbs.com.au/v1";
 
+// API_KEY comes from config.js (local only, git-ignored); config.example.js holds a placeholder.
 try {
   importScripts("config.js");
 } catch (e) {
-  console.warn("Không tải được config.js, dùng config.example.js:", e.message);
+  console.warn("config.js not found, falling back to config.example.js:", e.message);
   importScripts("config.example.js");
 }
 
 // ==========================================
-// 1. BỘ ROUTER NHẬN TÍN HIỆU (ĐÃ THÊM .CATCH CHỐNG SẬP)
+// ADDRESS MATCHING
+// Accept a geocode candidate only if it is the same address as the one searched.
+// Compares address text only: unit, street number, street name, suburb and state.
+// ==========================================
+// Street-type and direction abbreviations, expanded before comparing.
+const STREET_ABBR = {
+  ST: "STREET", STR: "STREET", RD: "ROAD", AVE: "AVENUE", AV: "AVENUE", DR: "DRIVE",
+  LN: "LANE", PL: "PLACE", CT: "COURT", CRES: "CRESCENT", CR: "CRESCENT",
+  BLVD: "BOULEVARD", PDE: "PARADE", HWY: "HIGHWAY", TCE: "TERRACE", CL: "CLOSE",
+  CCT: "CIRCUIT", SQ: "SQUARE", ESP: "ESPLANADE", GR: "GROVE", WY: "WAY",
+  PWY: "PARKWAY", HTS: "HEIGHTS", MT: "MOUNT", NTH: "NORTH", STH: "SOUTH"
+};
+
+// Splits an address into { unit, number, state, rest }, where rest is street name + suburb.
+// Returns null for formats that cannot be parsed safely.
+function parseAddress(raw) {
+  let s = String(raw || "").toUpperCase()
+    .replace(/[’'.]/g, "")
+    .replace(/&/g, " AND ")
+    .replace(/[,;]/g, " ")
+    .replace(/\s*\/\s*/g, "/")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Drop "Australia", the trailing postcode and the trailing state (the state is compared separately).
+  s = s.replace(/\s*\bAUSTRALIA$/, "").replace(/\s*\b\d{4}$/, "");
+  const st = s.match(/\s(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)$/);
+  const state = st ? st[1] : "";
+  if (st) s = s.slice(0, st.index);
+
+  const UNIT_WORD = "(?:(?:UNIT|APT|APARTMENT|FLAT|SUITE|SHOP)\\s*|U(?=\\d))";
+  let unit = "", number = "", rest = "", m;
+  if ((m = s.match(new RegExp("^" + UNIT_WORD + "?(\\d+[A-Z]?)/(\\d+[A-Z]?(?:-\\d+[A-Z]?)?)\\s+(.+)$")))) {
+    [, unit, number, rest] = m;                       // 3/8 Sam Sing St  |  Unit 3/8 ...
+  } else if ((m = s.match(new RegExp("^" + UNIT_WORD + "(\\w+)\\s+(\\d+[A-Z]?(?:-\\d+[A-Z]?)?)\\s+(.+)$")))) {
+    [, unit, number, rest] = m;                       // Unit 3, 8 Sam Sing St
+  } else if ((m = s.match(/^(\d+[A-Z]?(?:-\d+[A-Z]?)?)\s+(.+)$/))) {
+    [, number, rest] = m;                             // 8 Sam Sing St
+  } else {
+    return null;                                      // unrecognised format (Lot, Level, ...): do not guess
+  }
+
+  const words = rest.split(" ").filter(Boolean).map(w => STREET_ABBR[w] || w);
+  return { unit, number, state, rest: words.join(" ") };
+}
+
+// True if the candidate is the same address as the input.
+function addressMatches(inputRaw, candidateRaw) {
+  const a = parseAddress(inputRaw);
+  const b = parseAddress(candidateRaw);
+  if (!a || !b) return false;
+  if (a.unit !== b.unit) return false;                 // unit must match exactly: a house never matches a unit
+  if (a.number !== b.number) return false;             // street number must match exactly (8, 8A and 80 differ)
+  if (a.state && b.state && a.state !== b.state) return false;
+  // Input with a suburb: street and suburb must be equal.
+  // Input without a suburb: the candidate may continue with its own suburb.
+  return b.rest === a.rest || b.rest.startsWith(a.rest + " ");
+}
+
+// Text fields of a geocode candidate that may hold its address.
+function candidateTexts(c) {
+  return [c.display_name, c.name, c.abbr, c.address, c.full_address]
+    .filter(v => typeof v === "string" && v.trim());
+}
+
+// Returns { status, candidate?, hits? }. status is MATCH when exactly one distinct GNAF ID matches,
+// AMBIGUOUS when several do, and NO_MATCH otherwise.
+function pickMatchingCandidate(inputAddress, candidates) {
+  const hits = candidates.filter(c => {
+    const ok = candidateTexts(c).some(t => addressMatches(inputAddress, t));
+    console.log(ok ? "   ✅ match:" : "   ✖ no match:", candidateTexts(c)[0] || c);
+    return ok;
+  });
+  const ids = new Set(hits.map(c => c.id || c.gnaf_id).filter(Boolean));
+  if (ids.size === 1) return { status: "MATCH", candidate: hits[0] };
+  if (ids.size > 1) return { status: "AMBIGUOUS", hits };
+  return { status: "NO_MATCH" };
+}
+
+// ==========================================
+// 1. MESSAGE ROUTER
 // ==========================================
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log("📩 [background.js] Nhận yêu cầu Action:", request.action);
+  console.log("📩 [background.js] Received action:", request.action);
 
-  // Nhận 1 hàm (không phải promise) để lỗi đồng bộ cũng bị bắt, luôn có phản hồi về content.js
+  // Wraps a handler so sync and async errors are both caught and content.js always gets a response.
   const safeSend = (fn) => {
     Promise.resolve()
       .then(fn)
       .then(sendResponse)
       .catch((err) => {
-        console.error("💥 Lỗi Uncaught trong Background Router:", err);
+        console.error("💥 Uncaught error in background router:", err);
         sendResponse({
           error: true,
           step: "BACKGROUND_CRASH",
@@ -66,27 +148,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 // ==========================================
-// 2. HÀM XỬ LÝ LUỒNG CHÍNH: GEOCODE -> AVM -> BASICS
+// 2. MAIN FLOW: GEOCODE -> AVM -> BASICS
 // ==========================================
 async function handleFetchPropertySummary(rawAddress) {
   console.group("🚀 [Microburbs Real-API Debug]");
-  console.log("📌 BƯỚC 1: Địa chỉ thô nhận từ Web:", rawAddress);
+  console.log("📌 STEP 1: Raw address received from the page:", rawAddress);
 
   const headers = { "Authorization": `Bearer ${API_KEY}` };
   let gnafId = null;
   let matchedAddress = "";
   
-  // BƯỚC 1: GEOCODE LẤY GNAF ID
+  // STEP 1: Geocode the address to a GNAF ID
   try {
     const geoUrl = `${API_BASE}/geocode/address?address=${encodeURIComponent(rawAddress)}`;
-    console.log("🌐 BƯỚC 1: Đang gửi Request Geocode ->", geoUrl);
+    console.log("🌐 STEP 1: Sending geocode request ->", geoUrl);
 
     const geoRes = await fetch(geoUrl, { headers });
-    console.log("📡 BƯỚC 1 Status Code:", geoRes.status, geoRes.statusText);
+    console.log("📡 STEP 1 status code:", geoRes.status, geoRes.statusText);
 
     if (!geoRes.ok) {
       const errText = await geoRes.text();
-      console.error("❌ BƯỚC 1 LỖI HTTP:", geoRes.status, errText);
+      console.error("❌ STEP 1 HTTP error:", geoRes.status, errText);
       console.groupEnd();
       return {
         error: true,
@@ -97,12 +179,12 @@ async function handleFetchPropertySummary(rawAddress) {
     }
 
     const geoData = await geoRes.json();
-    console.log("📦 BƯỚC 1 Response Payload:", geoData);
+    console.log("📦 STEP 1 response payload:", geoData);
 
     const properties = geoData.data || (Array.isArray(geoData) ? geoData : []);
 
     if (!properties || properties.length === 0) {
-      console.warn("⚠️ BƯỚC 1: API Geocode không tìm thấy địa chỉ khớp!");
+      console.warn("⚠️ STEP 1: Geocode returned no candidates!");
       console.groupEnd();
       return {
         error: true,
@@ -111,12 +193,36 @@ async function handleFetchPropertySummary(rawAddress) {
       };
     }
 
-    const matched = properties[0];
+    // Accept only a candidate that is the same address as the one searched.
+    console.log(`🔎 STEP 1b: Comparing ${properties.length} candidate(s) with "${rawAddress}"`);
+    const pick = pickMatchingCandidate(rawAddress, properties);
+
+    if (pick.status === "NO_MATCH") {
+      console.warn("⚠️ STEP 1b: No candidate matches the searched address.");
+      console.groupEnd();
+      return {
+        error: true,
+        step: "GEOCODE_NO_MATCH",
+        message: `No exact match for "${rawAddress}". Microburbs returned ${properties.length} similar address(es), but none is the same address. Check the address or type it in the extension popup.`
+      };
+    }
+
+    if (pick.status === "AMBIGUOUS") {
+      console.warn("⚠️ STEP 1b: Several candidates match; not picking one.");
+      console.groupEnd();
+      return {
+        error: true,
+        step: "GEOCODE_AMBIGUOUS",
+        message: `More than one address matches "${rawAddress}". Add the suburb or unit number and try again.`
+      };
+    }
+
+    const matched = pick.candidate;
     gnafId = matched.id || matched.gnaf_id;
     matchedAddress = matched.display_name || matched.name || matched.abbr || rawAddress;
 
     if (!gnafId) {
-      console.warn("⚠️ BƯỚC 1: Tìm thấy địa chỉ nhưng không trích xuất được GNAF ID!");
+      console.warn("⚠️ STEP 1: Address matched but no GNAF ID could be extracted!");
       console.groupEnd();
       return {
         error: true,
@@ -125,60 +231,60 @@ async function handleFetchPropertySummary(rawAddress) {
       };
     }
 
-    console.log("✅ BƯỚC 1 THÀNH CÔNG -> GNAF ID:", gnafId);
+    console.log("✅ STEP 1 succeeded -> GNAF ID:", gnafId);
 
   } catch (err) {
-    console.error("💥 BƯỚC 1 LỖI MẠNG / SCRIPT:", err);
+    console.error("💥 STEP 1 network/script error:", err);
     console.groupEnd();
     return { error: true, step: "GEOCODE_NETWORK_ERROR", message: `Geocode connection error: ${err.message}` };
   }
 
-  // BƯỚC 2A: GỌI API ĐỊNH GIÁ AVM
+  // STEP 2A: Valuation (AVM)
   let resAvm = {};
   try {
     const avmUrl = `${API_BASE}/properties/${gnafId}/valuation/avm`;
-    console.log("🌐 BƯỚC 2A: Đang gọi API AVM ->", avmUrl);
+    console.log("🌐 STEP 2A: Calling AVM API ->", avmUrl);
 
     const avmRes = await fetch(avmUrl, { headers });
-    console.log("📡 BƯỚC 2A Status Code:", avmRes.status, avmRes.statusText);
+    console.log("📡 STEP 2A status code:", avmRes.status, avmRes.statusText);
 
     if (avmRes.ok) {
       const avmData = await avmRes.json();
       resAvm = avmData.data || avmData || {};
     } else {
       const errText = await avmRes.text();
-      console.warn("⚠️ BƯỚC 2A AVM không có dữ liệu:", avmRes.status, errText);
+      console.warn("⚠️ STEP 2A: AVM returned no data:", avmRes.status, errText);
     }
   } catch (err) {
-    console.error("💥 BƯỚC 2A LỖI MẠNG AVM:", err);
+    console.error("💥 STEP 2A AVM network error:", err);
   }
 
-  // BƯỚC 2B: GỌI API THÔNG TIN CƠ BẢN (BASICS)
+  // STEP 2B: Property basics
   let resBasics = {};
   try {
     const basicsUrl = `${API_BASE}/properties/${gnafId}/basics/all`;
-    console.log("🌐 BƯỚC 2B: Đang gọi API Basics ->", basicsUrl);
+    console.log("🌐 STEP 2B: Calling Basics API ->", basicsUrl);
 
     const basicsRes = await fetch(basicsUrl, { headers });
-    console.log("📡 BƯỚC 2B Status Code Basics:", basicsRes.status);
+    console.log("📡 STEP 2B Basics status code:", basicsRes.status);
 
     if (basicsRes.ok) {
       const basicsData = await basicsRes.json();
       resBasics = basicsData.data || basicsData || {};
     } else {
       const errText = await basicsRes.text();
-      console.warn("⚠️ BƯỚC 2B Basics không có dữ liệu:", basicsRes.status, errText);
+      console.warn("⚠️ STEP 2B: Basics returned no data:", basicsRes.status, errText);
     }
   } catch (err) {
-    console.error("💥 BƯỚC 2B LỖI MẠNG BASICS:", err);
+    console.error("💥 STEP 2B Basics network error:", err);
   }
 
-  // BƯỚC 3: ĐÓNG GÓI DỮ LIỆU
+  // STEP 3: Assemble the result
   const predicted = resAvm.predicted_price;
   const predictedLow = resAvm.predicted_price_low;
   const predictedHigh = resAvm.predicted_price_high;
   const predictedEstDate = resAvm.prediction_date;
-  const confidenceScore = resAvm.confidence_score; // 👈 THÊM DÒNG NÀY ĐỂ KHÔNG BỊ LỖI DEFINED
+  const confidenceScore = resAvm.confidence_score;
 
   const bedCount = resBasics.bed_count;
   const bathCount = resBasics.bath_count;
@@ -186,7 +292,7 @@ async function handleFetchPropertySummary(rawAddress) {
   const dwellingType = resBasics.dwelling_type;
   const landAreaSqm = resBasics.land_area_sqm;
 
-  console.log("✅ BƯỚC 3 HOÀN TẤT THÀNH CÔNG!");
+  console.log("✅ STEP 3 complete.");
   console.groupEnd();
 
   return {
@@ -210,11 +316,11 @@ async function handleFetchPropertySummary(rawAddress) {
 }
 
 // ==========================================
-// 3. HÀM GỌI TRỰC TIẾP BẰNG GNAF ID (ĐÃ MỞ KHÓA REMOVE COMMENT)
+// 3. DIRECT LOOKUP BY GNAF ID
 // ==========================================
 async function handleFetchByGnafDirectly(gnafId) {
   console.group("🚀 [Microburbs Direct GNAF Debug]");
-  console.log("📌 Gọi trực tiếp dữ liệu cho GNAF ID:", gnafId);
+  console.log("📌 Direct lookup for GNAF ID:", gnafId);
 
   const headers = { "Authorization": `Bearer ${API_KEY}` };
 
@@ -227,7 +333,7 @@ async function handleFetchByGnafDirectly(gnafId) {
       resAvm = avmData.data || avmData || {};
     }
   } catch (err) {
-    console.error("💥 Lỗi Mạng AVM Direct:", err);
+    console.error("💥 AVM network error (direct lookup):", err);
   }
 
   let resBasics = {};
@@ -239,7 +345,7 @@ async function handleFetchByGnafDirectly(gnafId) {
       resBasics = basicsData.data || basicsData || {};
     }
   } catch (err) {
-    console.error("💥 Lỗi Mạng Basics Direct:", err);
+    console.error("💥 Basics network error (direct lookup):", err);
   }
 
   console.groupEnd();
@@ -261,11 +367,12 @@ async function handleFetchByGnafDirectly(gnafId) {
     landAreaSqm: resBasics.land_area_sqm || null
   };
 }
+
 // ==========================================
-// 4. TRIGGER TAB TRƯỜNG HỌC & TIỆN ÍCH
+// 4. SHARED FETCH HELPER AND NEARBY DATA (SCHOOLS, AMENITIES, TRANSPORT)
 // ==========================================
 async function fetchJson(url) {
-  console.log("🌐 Đang gọi ->", url);
+  console.log("🌐 Fetching ->", url);
   const res = await fetch(url, { headers: { "Authorization": `Bearer ${API_KEY}` } });
   if (!res.ok) {
     const errText = await res.text();
@@ -278,6 +385,7 @@ async function fetchJson(url) {
   return json.data || json;
 }
 
+// Search radius for amenities and transport, in metres.
 const NEARBY_RADIUS_M = 2000;
 
 async function handleFetchNearby(gnafId) {
@@ -332,7 +440,7 @@ async function handleFetchNearby(gnafId) {
 }
 
 // ==========================================
-// 5. CÁC API PHỤ THUỘC TAB (GEARING / CMA / RENT / RISKS)
+// 5. TAB-SPECIFIC ENDPOINTS (NEGATIVE GEARING / CMA / RENT / RISKS)
 // ==========================================
 async function handleFetchNegativeGearing(gnafId) {
   try {
