@@ -1,6 +1,12 @@
 // background.js - GỌI API THẬT 100% (GỌN GÀNG: SUMMARY + SCHOOLS)
 const API_BASE = "https://api-ht.microburbs.com.au/v1";
-const API_KEY = "ht26_NtKrD0IoIZ5BhRXyGounbvHp";
+
+try {
+  importScripts("config.js");
+} catch (e) {
+  console.warn("Không tải được config.js, dùng config.example.js:", e.message);
+  importScripts("config.example.js");
+}
 
 // ==========================================
 // 1. BỘ ROUTER NHẬN TÍN HIỆU (ĐÃ THÊM .CATCH CHỐNG SẬP)
