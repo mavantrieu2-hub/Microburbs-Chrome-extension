@@ -79,7 +79,7 @@
 <header class="top">
   <p class="kicker">The Microburbs Hackathon · Task 3: Chrome Extension · Team SUMI</p>
   <h1>Microburbs Smart Buyer Sidebar</h1>
-  <p class="sub">Report on the data, method, what works, what does not yet, and an independent held-out check.</p>
+  <p class="sub">Report on the data, method, what works, what does not yet, and how the panel compares with the portals.</p>
 </header>
 
 <nav class="toc" aria-label="Contents">
@@ -89,7 +89,6 @@
   <a href="#limits">Limitations</a>
   <a href="#value">Value to the user</a>
   <a href="#compare">Comparison</a>
-  <a href="#heldout">Held-out check</a>
   <a href="#compliance">Compliance</a>
   <a href="#sources">Sources</a>
 </nav>
@@ -97,7 +96,7 @@
 <div class="callout warn">
   <strong>How to read the status labels.</strong> This report was written from a review of the source code and project documents, and from screenshots of the extension and of the portals taken on 19 December 2026. Items marked
   <span class="chip done">Implemented</span> exist in the code; the notes say where one was also seen working on a real listing. Items marked <span class="chip todo">To verify</span> were not confirmed in the screenshots and tests reviewed so far.
-  Items marked <span class="chip gap">Limitation</span> are known gaps. The held-out check in section 7 has its method fixed but its <strong>results are blank</strong> until the team runs it.
+  Items marked <span class="chip gap">Limitation</span> are known gaps. No independent held-out check was run (see 4.2).
 </div>
 
 <h2 id="summary">1. Summary</h2>
@@ -189,16 +188,17 @@
 </figure>
 <p>This is the failure the design is meant to prevent: the extension must not show another property's data as if it were the requested one. When it happened, the code accepted the first geocoding candidate without comparing it to the address it had searched for. The panel did show the matched address, which is how the mismatch could be spotted, but a user would have to notice it.</p>
 <p><strong>The fix.</strong> The code now compares every candidate the geocoder returns with the listing address. It splits each address into unit, street number, street name, suburb and state, expands common abbreviations (St to Street, Rd to Road) and accepts a candidate only if the unit and street number are identical, the street name (and the suburb, when the listing address gives one) is the same, and the state agrees when both give one. The postcode is not compared. If exactly one property matches, it is used. If none match, the panel says there is no exact match and shows no data. If several match, the panel asks the user to add the suburb or unit number. Addresses in a format the code cannot read safely (for example "Lot 5" or "Level 2") are refused and not guessed.</p>
-<p><strong>How it was tested.</strong> In a code review the matching function was run on seven hand-written cases. They included the Kingswood listing against the Alexandria candidate (refused), a sample address from the Hackathon brief (accepted), a house against a unit (refused), number 8 against number 80 (refused), "St" against "Street" (accepted) and a unit address against its own candidate (accepted). All seven gave the expected result. These cases used candidate lists written by hand, not live API responses. The listing in the figure has not yet been reopened in Chrome with the fixed code, so the fix counts as implemented but not yet re-tested on the live API. That re-test and the held-out check in section 7 are where a correct address that is wrongly refused would show up.</p>
+<p><strong>How it was tested.</strong> In a code review the matching function was run on seven hand-written cases. They included the Kingswood listing against the Alexandria candidate (refused), a sample address from the Hackathon brief (accepted), a house against a unit (refused), number 8 against number 80 (refused), "St" against "Street" (accepted) and a unit address against its own candidate (accepted). All seven gave the expected result. These cases used candidate lists written by hand, not live API responses. The listing in the figure has not yet been reopened in Chrome with the fixed code, so the fix counts as implemented but not yet re-tested on the live API. A correct address that is wrongly refused would only show up in that re-test, which has not been done (see 4.2).</p>
 
 <h3>4.2 Full list</h3>
 <div class="table-wrap"><table>
   <thead><tr><th>Issue</th><th>Why it matters</th><th>Suggested fix</th></tr></thead>
   <tbody>
-    <tr><td><span class="chip gap">Limitation</span> Address matching is text-based <strong>(the fix for 4.1)</strong></td><td>The match compares address text only. A correct property can be refused if the geocoder writes the address in a form the code cannot read (for example "Lot" or "Level" addresses), and the postcode is not compared. A refusal shows a message and no data, which is the safer failure.</td><td>Run the live re-test and the held-out check, and add any wrongly refused address to the test cases.</td></tr>
+    <tr><td><span class="chip gap">Limitation</span> Address matching is text-based <strong>(the fix for 4.1)</strong></td><td>The match compares address text only. A correct property can be refused if the geocoder writes the address in a form the code cannot read (for example "Lot" or "Level" addresses), and the postcode is not compared. A refusal shows a message and no data, which is the safer failure.</td><td>Run the live re-test on a set of real listings, and add any wrongly refused address to the test cases.</td></tr>
     <tr><td><span class="chip gap">Limitation</span> API key is inside the installed extension</td><td>The key is read from a local <code>config.js</code> that is listed in <code>.gitignore</code>. The repository holds only <code>config.example.js</code> with a placeholder. Anyone who installs the extension can still read the key inside it.</td><td>For any public release, call the API through a server-side proxy that holds the key.</td></tr>
+    <tr><td><span class="chip gap">Limitation</span> No independent held-out check was run</td><td>The brief asks for a check on listings that were not used while building the extension. It was not run, so there are no measured results for address detection, match correctness, field coverage or display fidelity. The only tests recorded in this report are the seven hand-written address cases (4.1) and the screenshots from one real listing (3.1).</td><td>Test at least 10 current listings that were not used during development, on both portals. For each, record whether the address was read, whether the match was right, and whether the displayed values equal the API's.</td></tr>
     <tr><td><span class="chip gap">Limitation</span> Dwelling type can show "nan" <strong>(observed 19 December 2026)</strong></td><td>On the Waterloo listing the Overview tab showed "Dwelling type: nan". The API sends the text "nan" when the value is missing, and the code only checks for an empty value, so the row appears with a meaningless word instead of "Not available" or no row.</td><td>Treat "nan", "none" and "null" as missing.</td></tr>
-    <tr><td><span class="chip gap">Limitation</span> Public housing share is not labelled as an estimate <strong>(observed 19 December 2026)</strong></td><td>The Risks tab shows the share as a plain percentage ("Share of properties in this area"). Section 8 says public housing indicators are estimates and the brief asks for estimates to be labelled.</td><td>Add the word "Estimate" to the note beside the figure.</td></tr>
+    <tr><td><span class="chip gap">Limitation</span> Public housing share is not labelled as an estimate <strong>(observed 19 December 2026)</strong></td><td>The Risks tab shows the share as a plain percentage ("Share of properties in this area"). Section 7 says public housing indicators are estimates and the brief asks for estimates to be labelled.</td><td>Add the word "Estimate" to the note beside the figure.</td></tr>
     <tr><td><span class="chip gap">Limitation</span> Counts differ between tabs <strong>(observed 19 December 2026)</strong></td><td>The Overview chips showed Restaurant 59 and the Details tab showed Restaurant 63 within 2.0 km for the same listing. The cause has not been checked (different radius, or different handling of the API list).</td><td>Check the two code paths and label each count with its radius.</td></tr>
     <tr><td><span class="chip gap">Limitation</span> Comparable set can be wide</td><td>On the Waterloo listing the visible sales were 3.3 to 3.5 km away and the 10 sales ranged from $737,000 to $1,375,000. The set comes from the API, so the median should be read with that spread in mind.</td><td>Keep showing distance with each sale so the reader can judge; consider showing the price range beside the median.</td></tr>
     <tr><td><span class="chip gap">Limitation</span> <code>host_permissions</code> must match <code>API_BASE</code></td><td>The code calls one Microburbs host. If <code>manifest.json</code> lists a different host, Chrome can block the request.</td><td>Make the two identical before packaging.</td></tr>
@@ -333,61 +333,7 @@
   </ul>
 </div>
 
-<h2 id="heldout">7. Independent held-out check</h2>
-
-<div class="callout warn">
-  <strong>Results not yet recorded.</strong> The method below is fixed. Every cell marked "to record" must be filled in from a real run before this report is submitted. No results have been invented here.
-</div>
-
-<h3>7.1 Method</h3>
-<ol class="flow">
-  <li><strong>Development set.</strong> List the addresses used while building and debugging. These are excluded from the check.</li>
-  <li><strong>Freeze the code.</strong> Note the commit hash. No further changes are made after the held-out set is chosen.</li>
-  <li><strong>Choose the held-out set.</strong> Pick at least 10 current Sydney listings across both portals and a spread of suburbs and dwelling types, none from the development set. Record the date of the run.</li>
-  <li><strong>For each listing</strong>, open the listing, let the extension detect the address, and record what the panel shows. Then call the same API endpoints directly and compare.</li>
-</ol>
-
-<h3>7.2 Measures</h3>
-<div class="table-wrap"><table>
-  <thead><tr><th>Measure</th><th>Definition</th></tr></thead>
-  <tbody>
-    <tr><td>Address detection</td><td>Listings where the extension read an address, out of all listings tried.</td></tr>
-    <tr><td>Match correctness</td><td>Listings where the matched address is the same property as the listing, judged by a person.</td></tr>
-    <tr><td>Field coverage</td><td>For each endpoint, listings where the API returned usable data.</td></tr>
-    <tr><td>Display fidelity</td><td>Displayed values that equal the API's value (after rounding and formatting).</td></tr>
-    <tr><td>Honest gaps</td><td>Missing fields that were shown as "Not available" and not as zero or a guess.</td></tr>
-  </tbody>
-</table></div>
-
-<h3>7.3 Results</h3>
-<div class="table-wrap"><table>
-  <thead><tr><th>Measure</th><th>Result</th></tr></thead>
-  <tbody>
-    <tr><td>Run date and code commit</td><td class="blank">to record</td></tr>
-    <tr><td>Listings tested</td><td class="blank">to record</td></tr>
-    <tr><td>Address detection</td><td class="blank">to record (__ of __)</td></tr>
-    <tr><td>Match correctness</td><td class="blank">to record (__ of __)</td></tr>
-    <tr><td>Field coverage: valuation / basics / schools / amenities / transport / risks / comparables</td><td class="blank">to record</td></tr>
-    <tr><td>Display fidelity</td><td class="blank">to record (__ of __)</td></tr>
-    <tr><td>Honest gaps</td><td class="blank">to record (__ of __)</td></tr>
-  </tbody>
-</table></div>
-
-<h3>7.4 Per-listing log</h3>
-<div class="table-wrap"><table>
-  <thead><tr><th>#</th><th>Portal</th><th>Address on listing</th><th>Matched address</th><th>Match correct?</th><th>Data present</th><th>Display = API?</th><th>Notes</th></tr></thead>
-  <tbody>
-    <tr><td>1</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">Y / N / ambiguous</td><td class="blank">to record</td><td class="blank">Y / N</td><td class="blank"></td></tr>
-    <tr><td>2</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">Y / N / ambiguous</td><td class="blank">to record</td><td class="blank">Y / N</td><td class="blank"></td></tr>
-    <tr><td>3</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">to record</td><td class="blank">Y / N / ambiguous</td><td class="blank">to record</td><td class="blank">Y / N</td><td class="blank"></td></tr>
-    <tr><td colspan="8" class="blank">Add one row per listing, at least 10 in total.</td></tr>
-  </tbody>
-</table></div>
-
-<h3>7.5 What the team should conclude</h3>
-<p>Once the table is filled, write two or three sentences stating the match correctness and field coverage, and which of the limitations in section 4 the check confirmed or ruled out. If any match was wrong, name the cause (for example, a unit number) and say what would fix it.</p>
-
-<h2 id="compliance">8. Data use and compliance</h2>
+<h2 id="compliance">7. Data use and compliance</h2>
 <ul>
   <li>The extension reads only the property address from the page. It does not collect, copy or store listing descriptions, photos or other content.</li>
   <li>It does not scrape the portals and calls none of their services.</li>
@@ -396,7 +342,7 @@
   <li>The current version of the repository contains no API key, no API output and no restricted Hackathon data. The key is read from a local <code>config.js</code> that is listed in <code>.gitignore</code>; anyone building the extension supplies their own key (see <code>README.md</code>).</li>
 </ul>
 
-<h2 id="sources">9. Sources and attribution</h2>
+<h2 id="sources">8. Sources and attribution</h2>
 <ul>
   <li>Microburbs Property Data API: all property and area data.</li>
   <li>OpenStreetMap contributors, Esri and OpenStreetMap France: base map tiles.</li>
