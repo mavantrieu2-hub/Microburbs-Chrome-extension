@@ -24,6 +24,10 @@ The panel has five tabs. Each tab loads only when you open it, so paid endpoints
 
 On the map you can tap an amenity or transport icon to see a walking route and an estimated walking time.
 
+## The clever step: refuse to guess the address
+
+The geocoder returns up to ten ranked candidates, and the first one can be a different home. The extension compares the unit, street number, street name, suburb and state of each candidate with the address on the listing page, and shows data only when exactly one candidate is the same address. Otherwise it says so and asks the user to check or type the address, instead of showing another property's facts as if they were this one's.
+
 ## How it works
 
 ```
@@ -44,12 +48,8 @@ If the address cannot be read from the page, or you want to look up something el
 
 You need Google Chrome and a Microburbs API key supplied for the Hackathon.
 
-1. Download or clone this repository and open the `01_Source_Code/` folder. It must contain `manifest.json`, `background.js`, `content.js`, `popup.html`, `popup.js`, `styles.css`, `map.html`, `map.js` and a `lib/` folder with `leaflet.js` and `leaflet.css`.
-2. Open `background.js` and set your key:
-   ```js
-   const API_KEY = "YOUR_API_KEY_HERE";
-   ```
-   **Do not commit a real key.** Keep your edited copy local.
+1. Download or clone this repository and open the `01_Source_Code/` folder. It must contain `config.example.js`, `manifest.json`, `background.js`, `content.js`, `popup.html`, `popup.js`, `styles.css`, `map.html`, `map.js` and a `lib/` folder with `leaflet.js` and `leaflet.css`.
+2. In the `01_Source_Code/` folder, copy `config.example.js` and name the copy `config.js`. Open `config.js` and replace `YOUR_API_KEY_HERE` with your Hackathon API key. `config.js` is listed in `.gitignore`, so it stays on your computer. **Never commit a real key.** Without `config.js` the extension still loads, but API calls will fail.
 3. Check that the host in `API_BASE` (top of `background.js`) is also listed under `host_permissions` in `manifest.json`. If they differ, Chrome blocks the request.
 4. In Chrome, open `chrome://extensions`, switch on **Developer mode**, choose **Load unpacked**, and select the `01_Source_Code/` folder.
 5. Open a listing detail page on realestate.com.au or domain.com.au. The Microburbs panel appears at the top right. Use the **−** button to collapse it and **×** to close it.
@@ -74,16 +74,16 @@ The estimated value is a model output. It is not an asking price, a sale price o
 - It does not collect, copy or store listing descriptions, photos or any other listing content.
 - It does not scrape websites or call the portals' own services.
 - The address is sent to the Microburbs API. Map tiles and walking routes are requested from the map providers above, using coordinates from the Microburbs response.
-- No API keys, API output or Hackathon-restricted data files (`addresses-city-of-sydney.csv`, `public-housing-homes-city-of-sydney.csv`) are included in this repository.
+- - The current version of this repository contains no API key, API output or Hackathon-restricted data files (`addresses-city-of-sydney.csv`, `public-housing-homes-city-of-sydney.csv`).
 
 ## Known limitations
 
 - Only Sydney, realestate.com.au and domain.com.au are in scope. Other sites, states and browsers are untested.
 - Address detection depends on the page heading. If a portal changes its layout, detection can fail; manual entry is the fallback.
-- The first geocoding candidate is used. Very similar addresses could be mismatched; the matched address is shown in the Overview footer so you can check it.
+- - A geocoding candidate is accepted only if its unit, street number, street name, suburb and state equal the address read from the page. If no candidate matches, or more than one does, the panel shows a message instead of guessing. The matched address is still shown in the Overview footer.
 - Not every property has data for every endpoint. Missing data is shown as unavailable.
 - The Risks tab shows distance to the nearest mapped area, not direction, so it is displayed as distance bars rather than map shapes.
-- The API key sits in the extension's background script. This is acceptable for a local Hackathon build but not for a public release; a production version would call a server-side proxy.
+- The API key is loaded from a local `config.js` into the extension's background script, so anyone who installs the extension could read it. This is acceptable for a local Hackathon build but not for a public release; a production version would call a server-side proxy.
 
 See `report.html` for the full discussion, including the held-out check.
 
