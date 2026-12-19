@@ -80,7 +80,7 @@ The estimated value is a model output. It is not an asking price, a sale price o
 
 - Only Sydney, realestate.com.au and domain.com.au are in scope. Other sites, states and browsers are untested.
 - Address detection depends on the page heading. If a portal changes its layout, detection can fail; manual entry is the fallback.
-- - A geocoding candidate is accepted only if its unit, street number, street name, suburb and state equal the address read from the page. If no candidate matches, or more than one does, the panel shows a message instead of guessing. The matched address is still shown in the Overview footer.
+- A geocoding candidate is accepted only if its unit, street number, street name, suburb and state equal the address read from the page. If no candidate matches, or more than one does, the panel shows a message instead of guessing. The matched address is still shown in the Overview footer.
 - Not every property has data for every endpoint. Missing data is shown as unavailable.
 - The Risks tab shows distance to the nearest mapped area, not direction, so it is displayed as distance bars rather than map shapes.
 - The API key is loaded from a local `config.js` into the extension's background script, so anyone who installs the extension could read it. This is acceptable for a local Hackathon build but not for a public release; a production version would call a server-side proxy.
