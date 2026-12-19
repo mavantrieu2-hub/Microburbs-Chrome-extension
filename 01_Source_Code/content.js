@@ -316,7 +316,7 @@
     if (data.confidenceScore) {
       rows.push(factRow('Confidence', `${esc(data.confidenceScore)}%`, 'Model confidence in the estimate'));
     }
-    if (data.dwellingType) rows.push(factRow('Dwelling type', esc(data.dwellingType)));
+    if (data.dwellingType && !['nan', 'none', 'null'].includes(String(data.dwellingType).trim().toLowerCase())) rows.push(factRow('Dwelling type', esc(data.dwellingType)));
     if (data.landAreaSqm) rows.push(factRow('Land area', `${esc(data.landAreaSqm)} m²`));
 
     const parking = data.parkingCount;
@@ -1091,7 +1091,7 @@
       if (here || other) {
         const main = here || other;
         const noteBits = [
-          here ? 'Share of properties in this area' : `Nearest area, ${fmtDist(other.nearest_distance_m)} away`,
+          here ? 'Estimate · share of properties in this area' : `Estimate · nearest area, ${fmtDist(other.nearest_distance_m)} away`,
           here && other ? `${esc(other.value)} in the nearest other area (${fmtDist(other.nearest_distance_m)})` : null
         ].filter(Boolean).join(' · ');
         phRow = factRow('🏘️ Public housing', esc(main.value ?? 'Not available'), noteBits);
