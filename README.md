@@ -85,7 +85,7 @@ The estimated value is a model output. It is not an asking price, a sale price o
 - The Risks tab shows distance to the nearest mapped area, not direction, so it is displayed as distance bars rather than map shapes.
 - The API key is loaded from a local `config.js` into the extension's background script, so anyone who installs the extension could read it. This is acceptable for a local Hackathon build but not for a public release; a production version would call a server-side proxy.
 
-See `report.html` for the full discussion, including the held-out check.
+See `report.html` for the full discussion, including what works, what does not yet, and how the panel compares with the portals.
 
 ## Repository contents
 

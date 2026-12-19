@@ -91,11 +91,11 @@ According to the Hackathon brief, the geocoding API can return up to 10 candidat
 **How the current source code handles it:**
 
 - Read the list of results from `data` or directly from the response array.
-- Select the first candidate.
+- Compare every candidate with the address from the listing (unit, street number, street name, suburb and state). Use a candidate only if exactly one is the same address; otherwise show a message and no data.
 - Obtain the property identifier.
 - Obtain the matched address to include in the result.
 
-*Note: The rule of selecting the first candidate needs further evaluation by the team for cases with multiple closely similar addresses.*
+*Note: An earlier version selected the first candidate, which gave a wrong match on one real listing (see `report.html`, section 4.1). The current version checks every candidate.*
 
 ### 3.2. Automated Valuation Model (AVM) API
 
