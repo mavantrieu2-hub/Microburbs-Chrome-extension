@@ -74,7 +74,7 @@ The estimated value is a model output. It is not an asking price, a sale price o
 - It does not collect, copy or store listing descriptions, photos or any other listing content.
 - It does not scrape websites or call the portals' own services.
 - The address is sent to the Microburbs API. Map tiles and walking routes are requested from the map providers above, using coordinates from the Microburbs response.
-- - The current version of this repository contains no API key, API output or Hackathon-restricted data files (`addresses-city-of-sydney.csv`, `public-housing-homes-city-of-sydney.csv`).
+- The current version of this repository contains no API key, API output or Hackathon-restricted data files (`addresses-city-of-sydney.csv`, `public-housing-homes-city-of-sydney.csv`).
 
 ## Known limitations
 
